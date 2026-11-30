@@ -22,3 +22,11 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Python and local telemetry data
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+backend/data/
+.env

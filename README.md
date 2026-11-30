@@ -1,4 +1,12 @@
-# Vue 3 + TypeScript + Vite
+# Adaptive Plant Watering System
+
+智慧植栽監測與自動澆水系統。目前完成第一階段本機後端，可在沒有硬體的情況下展示感測資料上傳、儲存與查詢。
+
+**啟動步驟、模擬展示與 API 合約：[後端說明](backend/README.md)**
+
+前端目前仍為 Vue 範本，尚未串接後端。第一階段尚未實作登入、裝置驗證、澆水控制與警示推送。
+
+## Vue 3 + TypeScript + Vite
 
 This template should help get you started developing with Vue 3 and TypeScript in Vite. The template uses Vue 3 `<script setup>` SFCs, check out the [script setup docs](https://v3.vuejs.org/api/sfc-script-setup.html#sfc-script-setup) to learn more.
 
