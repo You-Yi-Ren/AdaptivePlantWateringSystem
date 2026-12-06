@@ -4,6 +4,7 @@ import { ALERTS_BACKEND_READY } from './api/alerts'
 import { CONTROL_BACKEND_READY } from './api/control'
 import { PLANTS_BACKEND_READY } from './api/plants'
 import AppHeader from './components/AppHeader.vue'
+import PlantCatalog from './components/PlantCatalog.vue'
 import ControlPanel from './components/ControlPanel.vue'
 import HistoryModal from './components/HistoryModal.vue'
 import NotificationPanel from './components/NotificationPanel.vue'
@@ -17,6 +18,7 @@ import { daysSince, growthStage } from './logic/status'
 import type { PlantProfile, WateringSettings } from './types'
 
 const d = usePlantDashboard()
+const activeView = ref<'monitor' | 'catalog'>('monitor')
 
 const menuOpen = ref(false)
 const notificationsOpen = ref(false)
@@ -55,6 +57,12 @@ async function onSaveSettings(settings: WateringSettings, profile: PlantProfile)
     />
 
     <main class="main">
+      <nav class="view-tabs" aria-label="主要頁面">
+        <button class="btn" :class="{ primary: activeView === 'monitor' }" :aria-pressed="activeView === 'monitor'" @click="activeView = 'monitor'">即時監控</button>
+        <button class="btn" :class="{ primary: activeView === 'catalog' }" :aria-pressed="activeView === 'catalog'" @click="activeView = 'catalog'">植物圖鑑與建議</button>
+      </nav>
+      <PlantCatalog v-if="activeView === 'catalog'" :device-id="d.selectedId.value" />
+      <template v-else>
       <p v-if="d.backendError.value" class="banner error">
         後端連線失敗：{{ d.backendError.value }}
         <button type="button" class="btn small" @click="d.refresh()">重試</button>
@@ -93,6 +101,7 @@ async function onSaveSettings(settings: WateringSettings, profile: PlantProfile)
           :sensor-fault="d.sensorFault.value"
           :target-moisture="d.settings.value?.target_moisture ?? null"
         />
+      </template>
       </template>
     </main>
 
@@ -150,6 +159,7 @@ async function onSaveSettings(settings: WateringSettings, profile: PlantProfile)
   box-sizing: border-box;
 }
 .top-grid { display: grid; grid-template-columns: 1fr 150px; gap: 12px; }
+.view-tabs { display:flex; gap:10px; flex-wrap:wrap; }
 @media (max-width: 420px) {
   .top-grid { grid-template-columns: 1fr 120px; }
 }

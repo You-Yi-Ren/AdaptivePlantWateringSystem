@@ -12,3 +12,9 @@ CREATE TABLE IF NOT EXISTS readings (
 );
 CREATE INDEX IF NOT EXISTS readings_device_time
 ON readings (device_id, measured_at DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS cultivation_profiles (
+    device_id TEXT PRIMARY KEY,
+    profile_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
