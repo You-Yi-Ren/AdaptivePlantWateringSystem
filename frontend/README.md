@@ -1,5 +1,11 @@
 # 前端（Vue 3 + TypeScript + Vite）
 
+## 模擬控制台（2026-12-07）
+
+預設頁籤已改為「模擬控制台」，搭配 0.3.0 後端，可建立 `demo-` 裝置、選植物、填生長階段與症狀、設定模擬水分／水位／離線，並執行自動澆水、手動澆水與停止。
+狀態每秒更新，事件與設定保存在伺服器；頁面關閉後自動模式仍持續執行。完整步驟與遠端連線見 [展示指南](../backend/SIMULATION.md)。
+模擬設定與舊監控頁的 localStorage 草稿、圖鑑的人工試算設定分開；請在控制台選擇模擬裝置的植物與模式。舊 `control.ts` 保留未串接實體控制的狀態。
+
 ## 植物圖鑑與建議（2026-12-06）
 
 主畫面新增「植物圖鑑與建議」頁籤，需要搭配 0.2.0 後端。
@@ -30,7 +36,7 @@ npm run dev   # http://localhost:5173（後端 CORS 已允許此埠）
 ```
 
 後端需先啟動並有資料（見 [backend/README.md](../backend/README.md)，可用 `simulate_device.py` 產生）。
-後端位址預設 `http://127.0.0.1:8000`，可複製 `.env.example` 為 `.env.local` 修改 `VITE_API_BASE`。
+API 預設使用同源路徑；開發時 Vite proxy 轉送至 `http://127.0.0.1:8000`。建置後由 FastAPI 同時提供網頁與 API，手機不會誤連自己的 localhost。如需跨來源開發才設定 `VITE_API_BASE`；手機展示請清除舊的 localhost 覆寫再建置。
 
 ## 畫面對照 prototype
 

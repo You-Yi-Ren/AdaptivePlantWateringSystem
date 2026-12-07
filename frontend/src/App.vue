@@ -5,6 +5,7 @@ import { CONTROL_BACKEND_READY } from './api/control'
 import { PLANTS_BACKEND_READY } from './api/plants'
 import AppHeader from './components/AppHeader.vue'
 import PlantCatalog from './components/PlantCatalog.vue'
+import SimulationPanel from './components/SimulationPanel.vue'
 import ControlPanel from './components/ControlPanel.vue'
 import HistoryModal from './components/HistoryModal.vue'
 import NotificationPanel from './components/NotificationPanel.vue'
@@ -18,7 +19,13 @@ import { daysSince, growthStage } from './logic/status'
 import type { PlantProfile, WateringSettings } from './types'
 
 const d = usePlantDashboard()
-const activeView = ref<'monitor' | 'catalog'>('monitor')
+const activeView = ref<'simulation' | 'monitor' | 'catalog'>('simulation')
+const accessKey = ref('')
+function saveAccessKey() {
+  if (accessKey.value.trim()) sessionStorage.setItem('plant-access-token', accessKey.value.trim())
+  else sessionStorage.removeItem('plant-access-token')
+  location.reload()
+}
 
 const menuOpen = ref(false)
 const notificationsOpen = ref(false)
@@ -50,18 +57,28 @@ async function onSaveSettings(settings: WateringSettings, profile: PlantProfile)
 <template>
   <div class="app">
     <AppHeader
-      :title="title"
+      :title="activeView === 'simulation' ? '植物遠端控制台' : title"
       :unread-count="d.unreadCount.value"
       @menu="menuOpen = true"
       @notifications="notificationsOpen = !notificationsOpen"
     />
 
     <main class="main">
+      <details class="access-key">
+        <summary>遠端連線金鑰</summary>
+        <form @submit.prevent="saveAccessKey">
+          <label>伺服器設定金鑰時，請在此輸入 <input v-model="accessKey" type="password" autocomplete="off" aria-label="遠端存取金鑰" /></label>
+          <button class="btn small" type="submit">套用並重新連線</button>
+          <p class="muted">金鑰僅保留於此瀏覽器分頁。留白套用可清除。</p>
+        </form>
+      </details>
       <nav class="view-tabs" aria-label="主要頁面">
+        <button class="btn" :class="{ primary: activeView === 'simulation' }" :aria-pressed="activeView === 'simulation'" @click="activeView = 'simulation'">模擬控制台</button>
         <button class="btn" :class="{ primary: activeView === 'monitor' }" :aria-pressed="activeView === 'monitor'" @click="activeView = 'monitor'">即時監控</button>
         <button class="btn" :class="{ primary: activeView === 'catalog' }" :aria-pressed="activeView === 'catalog'" @click="activeView = 'catalog'">植物圖鑑與建議</button>
       </nav>
-      <PlantCatalog v-if="activeView === 'catalog'" :device-id="d.selectedId.value" />
+      <SimulationPanel v-if="activeView === 'simulation'" />
+      <PlantCatalog v-else-if="activeView === 'catalog'" :device-id="d.selectedId.value" />
       <template v-else>
       <p v-if="d.backendError.value" class="banner error">
         後端連線失敗：{{ d.backendError.value }}

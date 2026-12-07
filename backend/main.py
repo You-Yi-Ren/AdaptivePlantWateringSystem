@@ -1,6 +1,9 @@
-"""Local telemetry, plant catalog and care advice; no pump commands."""
+"""Telemetry, care advice and isolated virtual watering controls."""
 
 from contextlib import asynccontextmanager, closing
+import asyncio
+import logging
+import secrets
 from datetime import datetime, timedelta, timezone
 import os
 import json
@@ -11,9 +14,12 @@ from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 from backend.catalog import BY_ID, CATALOG, Species
 from backend.cultivation import Advice, AdviceInput, Cultivation, CultivationInput, advise
+from backend.simulation import Simulation
 
 BASE_DIR = Path(__file__).resolve().parent
 DeviceId = Annotated[str, Field(pattern=r'^[A-Za-z0-9_-]{1,64}$')]
@@ -63,7 +69,7 @@ class DeviceSummary(BaseModel):
     reading_count: int
 
 
-def create_app(db_path: str | Path | None = None) -> FastAPI:
+def create_app(db_path: str | Path | None = None, *, run_simulation: bool = True) -> FastAPI:
     database = Path(db_path or os.getenv('PLANT_DB_PATH', str(BASE_DIR / 'data' / 'plant.db')))
 
     def connect() -> sqlite3.Connection:
@@ -71,23 +77,61 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
         conn.row_factory = sqlite3.Row
         return conn
 
+    simulation = Simulation(connect)
+    access_token = os.getenv('PLANT_ACCESS_TOKEN', '')
+    if access_token and len(access_token) < 24:
+        raise ValueError('PLANT_ACCESS_TOKEN must contain at least 24 characters')
+
+    async def simulate():
+        while True:
+            await asyncio.sleep(1)
+            try:
+                await asyncio.to_thread(simulation.tick, datetime.now(timezone.utc).timestamp())
+            except Exception:
+                logging.getLogger(__name__).exception('Simulation update failed')
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         database.parent.mkdir(parents=True, exist_ok=True)
         with closing(connect()) as conn:
             conn.executescript((BASE_DIR / 'schema.sql').read_text(encoding='utf-8'))
             conn.commit()
-        yield
+        simulation.initialize(datetime.now(timezone.utc).timestamp())
+        task = asyncio.create_task(simulate()) if run_simulation else None
+        try:
+            yield
+        finally:
+            if task:
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
 
     app = FastAPI(
-        title='Adaptive Plant Watering API', version='0.2.0', lifespan=lifespan,
-        description='感測資料、植物圖鑑、栽培設定與規則式照護建議。僅供本機開發，尚未提供登入與水泵命令。',
+        title='Adaptive Plant Watering API', version='0.3.0', lifespan=lifespan,
+        description='植物圖鑑、照護建議、模擬自動與手動澆水。尚未連接實體水泵。',
     )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=['http://localhost:5173', 'http://127.0.0.1:5173'],
-        allow_methods=['GET', 'POST', 'PUT'], allow_headers=['Content-Type'],
+        allow_methods=['GET', 'POST', 'PUT'], allow_headers=['Content-Type', 'Authorization'],
     )
+
+    @app.middleware('http')
+    async def access_control(request, call_next):
+        if request.url.path.startswith('/api/') or request.url.path == '/health':
+            if request.method != 'OPTIONS':
+                if access_token:
+                    supplied = request.headers.get('authorization', '')
+                    if not secrets.compare_digest(supplied.encode(), ('Bearer ' + access_token).encode()):
+                        return JSONResponse({'detail': '請輸入正確的遠端存取金鑰'}, status_code=401)
+                elif request.client and request.client.host not in ('127.0.0.1', '::1', 'testclient'):
+                    return JSONResponse({'detail': '遠端存取需先在伺服器設定 PLANT_ACCESS_TOKEN'}, status_code=403)
+        return await call_next(request)
+
+    app.state.simulation = simulation
+    app.include_router(simulation.router())
 
     def as_reading(row: sqlite3.Row) -> Reading:
         data = dict(row)
@@ -102,6 +146,8 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
 
     @app.post('/api/v1/readings', response_model=IngestResult)
     def ingest(payload: ReadingInput) -> IngestResult:
+        if payload.device_id.startswith('demo-'):
+            raise HTTPException(409, 'demo- 前綴保留給伺服器模擬器，請改用其他裝置名稱')
         values = (
             payload.device_id, str(payload.sample_id), payload.soil_moisture,
             payload.water_level, int(payload.pump_running), payload.source,
@@ -240,6 +286,10 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
             result.messages = [m for m in result.messages if not m.startswith(('可考慮人工', '估算值是'))]
         return result
 
+    # One origin for both the built dashboard and API, including phone/LAN access.
+    frontend_dist = BASE_DIR.parent / 'frontend' / 'dist'
+    if frontend_dist.is_dir():
+        app.mount('/', StaticFiles(directory=frontend_dist, html=True), name='dashboard')
     return app
 
 
