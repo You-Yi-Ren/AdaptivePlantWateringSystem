@@ -16,9 +16,19 @@ export class NotImplementedYetError extends Error {
 }
 
 export async function getJson<T>(path: string): Promise<T> {
+  return requestJson<T>(path)
+}
+
+export async function requestJson<T>(path: string, method = 'GET', payload?: unknown): Promise<T> {
   let response: Response
+  const headers: Record<string, string> = {}
+  const token = sessionStorage.getItem('plant-access-token')
+  if (token) headers.Authorization = `Bearer ${token}`
+  if (payload !== undefined) headers['Content-Type'] = 'application/json'
   try {
-    response = await fetch(API_BASE + path)
+    response = await fetch(API_BASE + path, { method, signal: AbortSignal.timeout(10000),
+      headers,
+      body: payload === undefined ? undefined : JSON.stringify(payload) })
   } catch {
     throw new ApiError(0, '無法連線到後端，請確認服務已啟動')
   }
@@ -27,6 +37,7 @@ export async function getJson<T>(path: string): Promise<T> {
     try {
       const body = (await response.json()) as { detail?: unknown }
       if (typeof body.detail === 'string') detail = body.detail
+      else if (Array.isArray(body.detail)) detail = '輸入資料不符合要求，請檢查數值範圍與必填欄位。'
     } catch {
       /* 非 JSON 回應 */
     }

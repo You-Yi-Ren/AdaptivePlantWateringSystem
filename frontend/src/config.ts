@@ -1,6 +1,6 @@
 /** 後端位址；可在 frontend/.env.local 設定 VITE_API_BASE 覆寫。 */
 export const API_BASE: string =
-  (import.meta.env.VITE_API_BASE as string | undefined) ?? 'http://127.0.0.1:8000'
+  (import.meta.env.VITE_API_BASE as string | undefined) ?? ''
 
 /** 前端輪詢最新量測的間隔（毫秒）。 */
 export const POLL_INTERVAL_MS = 5000

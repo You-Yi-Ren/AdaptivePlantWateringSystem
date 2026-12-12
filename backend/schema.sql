@@ -12,3 +12,30 @@ CREATE TABLE IF NOT EXISTS readings (
 );
 CREATE INDEX IF NOT EXISTS readings_device_time
 ON readings (device_id, measured_at DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS cultivation_profiles (
+    device_id TEXT PRIMARY KEY,
+    profile_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS simulation_devices (
+    device_id TEXT PRIMARY KEY,
+    state_json TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS simulation_commands (
+    device_id TEXT NOT NULL,
+    request_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    PRIMARY KEY (device_id, request_id)
+);
+CREATE TABLE IF NOT EXISTS watering_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    moisture REAL NOT NULL,
+    duration_seconds REAL
+);
+CREATE INDEX IF NOT EXISTS watering_events_device ON watering_events(device_id, id DESC);

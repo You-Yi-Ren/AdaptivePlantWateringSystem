@@ -8,7 +8,7 @@ import threading
 from tempfile import TemporaryDirectory
 import time
 from urllib.error import URLError
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 import uvicorn
 
@@ -56,7 +56,44 @@ def main():
             assert latest['pump_running'] is False
             with urlopen(base + '/openapi.json') as response:
                 assert '/api/v1/readings' in json.load(response)['paths']
+            with urlopen(base + '/api/v1/plant-catalog') as response:
+                assert len(json.load(response)) == 5
+            request = Request(base + '/api/v1/plant-catalog/pothos/advice',
+                              data=json.dumps({'substrate_state': 'top_dry',
+                                               'current_pot_weight_g': 800,
+                                               'drained_reference_weight_g': 950}).encode(),
+                              headers={'Content-Type': 'application/json'}, method='POST')
+            with urlopen(request) as response:
+                advice = json.load(response)
+                assert advice['estimated_water_ml'] == 150
+                assert advice['automatic_control'] is False
+            def call(path, method='GET', payload=None):
+                request = Request(base + path, method=method,
+                                  data=None if payload is None else json.dumps(payload).encode(),
+                                  headers={'Content-Type': 'application/json'})
+                with urlopen(request, timeout=5) as response:
+                    return json.load(response)
+
+            # Exercise selection, persistence and device safeguards across real HTTP.
+            profile_path = '/api/v1/devices/sim-plant-01/cultivation'
+            saved = call(profile_path, 'PUT', {'species_id': 'pothos', 'name': 'HTTP demo'})
+            assert saved['pot_diameter_cm'] is None  # Pot size is not decided yet.
+            assert call(profile_path) == saved
+            context = {'substrate_state': 'top_dry', 'current_pot_weight_g': 800,
+                       'drained_reference_weight_g': 950}
+            device_advice = call('/api/v1/devices/sim-plant-01/care-advice', 'POST', context)
+            assert device_advice['action'] == 'refill_tank'
+            assert device_advice['estimated_water_ml'] is None
+            assert device_advice['automatic_control'] is False
+            aloe = call('/api/v1/plant-catalog/aloe-vera/advice', 'POST', context)
+            assert aloe['action'] == 'wait'
+            assert aloe['estimated_water_ml'] is None
+            no_weights = call('/api/v1/plant-catalog/pothos/advice', 'POST',
+                              {'substrate_state': 'dry'})
+            assert no_weights['estimated_water_ml'] is None
             print('HTTP smoke passed: 6 simulated readings stored and queried; OpenAPI available.')
+            print('Catalog HTTP smoke passed: 5 species; weight-based advisory estimate 150 mL.')
+            print('Care flow passed: profile saved/read, unset pot size, low-water guard, species-specific trigger, missing weights.')
         finally:
             server.should_exit = True
             worker.join(timeout=10)
