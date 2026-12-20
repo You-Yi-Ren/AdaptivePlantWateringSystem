@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ALERTS_BACKEND_READY } from './api/alerts'
-import { CONTROL_BACKEND_READY } from './api/control'
 import { PLANTS_BACKEND_READY } from './api/plants'
 import AppHeader from './components/AppHeader.vue'
 import PlantCatalog from './components/PlantCatalog.vue'
@@ -10,12 +9,15 @@ import ControlPanel from './components/ControlPanel.vue'
 import HistoryModal from './components/HistoryModal.vue'
 import NotificationPanel from './components/NotificationPanel.vue'
 import PlantVisual from './components/PlantVisual.vue'
+import CommandLog from './components/CommandLog.vue'
+import DeviceSettings from './components/DeviceSettings.vue'
 import SettingsModal from './components/SettingsModal.vue'
 import SideMenu from './components/SideMenu.vue'
 import StatusPanel from './components/StatusPanel.vue'
 import ToastHost from './components/ToastHost.vue'
 import { usePlantDashboard } from './composables/usePlantDashboard'
 import { daysSince, growthStage } from './logic/status'
+import type { DeviceConfigInput } from './api/device'
 import type { PlantProfile, WateringSettings } from './types'
 
 const d = usePlantDashboard()
@@ -47,6 +49,10 @@ function openSettings() {
 function openHistory() {
   menuOpen.value = false
   historyOpen.value = true
+}
+
+async function onSaveDeviceConfig(config: DeviceConfigInput, profile: PlantProfile) {
+  if (await d.saveDeviceConfig(config, profile)) settingsOpen.value = false
 }
 
 async function onSaveSettings(settings: WateringSettings, profile: PlantProfile) {
@@ -104,7 +110,7 @@ async function onSaveSettings(settings: WateringSettings, profile: PlantProfile)
             :mode="d.control.value?.mode ?? 'manual'"
             :pump-running="d.pumpRunning.value"
             :locks="d.locks.value"
-            :backend-ready="CONTROL_BACKEND_READY"
+            :backend-ready="d.isReal.value"
             @toggle-mode="d.toggleMode()"
             @toggle-water="d.toggleWatering()"
             @emergency="d.triggerEmergencyStop()"
@@ -116,8 +122,11 @@ async function onSaveSettings(settings: WateringSettings, profile: PlantProfile)
           :last-seen="d.lastSeen(d.selectedId.value ?? '')"
           :reading="d.latest.value"
           :sensor-fault="d.sensorFault.value"
-          :target-moisture="d.settings.value?.target_moisture ?? null"
+          :target-moisture="d.isReal.value ? null : (d.settings.value?.target_moisture ?? null)"
+          :backend-online="d.isReal.value && d.deviceStatus.value ? d.deviceStatus.value.online : null"
+          :forecast="d.isReal.value ? d.forecast.value : null"
         />
+        <CommandLog v-if="d.isReal.value" :commands="d.commands.value" />
       </template>
       </template>
     </main>
@@ -144,7 +153,16 @@ async function onSaveSettings(settings: WateringSettings, profile: PlantProfile)
       @clear-read="d.clearReadAlerts()"
     />
 
+    <DeviceSettings
+      v-if="d.isReal.value"
+      :open="settingsOpen"
+      :config="d.deviceConfig.value"
+      :profile="d.profile.value"
+      @close="settingsOpen = false"
+      @save="onSaveDeviceConfig"
+    />
     <SettingsModal
+      v-else
       :open="settingsOpen"
       :settings="d.settings.value"
       :profile="d.profile.value"

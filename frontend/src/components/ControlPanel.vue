@@ -47,7 +47,7 @@ defineEmits<{ 'toggle-mode': []; 'toggle-water': []; emergency: [] }>()
       <span class="ctrl-label">立即停泵</span>
     </button>
 
-    <p v-if="!backendReady" class="pending-note">🚧 澆水命令 API 尚未完成，按鍵目前只會提示</p>
+    <p v-if="!backendReady" class="pending-note">模擬資料來源：沒有實體水泵，澆水鍵不會送出命令</p>
   </div>
 </template>
 

@@ -39,3 +39,25 @@ CREATE TABLE IF NOT EXISTS watering_events (
     duration_seconds REAL
 );
 CREATE INDEX IF NOT EXISTS watering_events_device ON watering_events(device_id, id DESC);
+
+CREATE TABLE IF NOT EXISTS device_commands (
+    command_id TEXT NOT NULL,
+    device_id TEXT NOT NULL,
+    action TEXT NOT NULL CHECK (action IN ('water', 'stop')),
+    status TEXT NOT NULL CHECK (status IN ('queued', 'delivered', 'done', 'rejected', 'expired', 'cancelled')),
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    delivered_at TEXT,
+    finished_at TEXT,
+    reason TEXT,
+    pump_seconds REAL,
+    PRIMARY KEY (device_id, command_id)
+);
+CREATE INDEX IF NOT EXISTS device_commands_device ON device_commands(device_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS device_config (
+    device_id TEXT PRIMARY KEY,
+    config_json TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    updated_at TEXT NOT NULL
+);

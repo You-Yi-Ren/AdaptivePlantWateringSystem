@@ -27,6 +27,10 @@ export interface LockInput {
   mode: WateringMode
   waterLow: boolean
   sensorFault: boolean
+  /** 此裝置有實體水泵可被遠端控制（false = 模擬資料來源）。預設 true。 */
+  controllable?: boolean
+  /** 已有澆水命令等待裝置處理。 */
+  commandPending?: boolean
 }
 
 export interface ButtonLock {
@@ -55,9 +59,14 @@ export function computeLocks(input: LockInput): ButtonLocks {
     return { mode: lock, water: lock, emergency: lock }
   }
   let water = ok
+  if (input.controllable === false) {
+    water = { disabled: true, reason: '模擬資料，無實體水泵' }
+    return { mode: ok, water, emergency: { disabled: true, reason: water.reason } }
+  }
   if (input.mode === 'auto') water = { disabled: true, reason: '自動模式中，請先切到手動' }
   else if (input.waterLow) water = { disabled: true, reason: '水箱缺水' }
   else if (input.sensorFault) water = { disabled: true, reason: '感測異常' }
+  else if (input.commandPending) water = { disabled: true, reason: '命令處理中，等待裝置回報' }
   return { mode: ok, water, emergency: ok }
 }
 
