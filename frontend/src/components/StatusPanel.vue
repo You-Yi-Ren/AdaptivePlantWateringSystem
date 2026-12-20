@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { OFFLINE_AFTER_SECONDS } from '../config'
 import { formatTime } from '../logic/status'
+import type { Forecast } from '../api/device'
 import type { Connectivity, Reading } from '../types'
 
 const props = defineProps<{
@@ -10,7 +11,19 @@ const props = defineProps<{
   reading: Reading | null
   sensorFault: boolean
   targetMoisture: number | null
+  /** 後端判定在線（實體裝置）；null = 使用前端暫定規則 */
+  backendOnline: boolean | null
+  forecast: Forecast | null
 }>()
+
+const forecastText = computed(() => {
+  const f = props.forecast
+  if (!f) return null
+  if (f.hours_until_threshold === null) return f.note
+  const h = f.hours_until_threshold
+  const when = h < 1 ? `約 ${Math.max(1, Math.round(h * 60))} 分鐘` : `約 ${h.toFixed(1)} 小時`
+  return `照目前乾燥速度（${Math.abs(f.drying_rate_pct_per_hour ?? 0).toFixed(1)}%／小時），${when}後降到 ${f.threshold_pct}%`
+})
 
 const statusText = computed(
   () => ({ online: '在線', offline: '離線', unknown: '尚無資料' })[props.connectivity],
@@ -23,7 +36,8 @@ const statusText = computed(
       <span class="pill" :class="connectivity">{{ statusText }}</span>
       <span class="muted small">最後更新：{{ formatTime(lastSeen) }}</span>
     </div>
-    <p class="muted tiny">離線判定為前端暫定：超過 {{ OFFLINE_AFTER_SECONDS }} 秒未收到資料</p>
+    <p v-if="backendOnline !== null" class="muted tiny">在線狀態由後端判定：超過 35 秒未收到裝置資料視為離線</p>
+    <p v-else class="muted tiny">離線判定為前端暫定：超過 {{ OFFLINE_AFTER_SECONDS }} 秒未收到資料</p>
 
     <p v-if="!reading" class="muted">此裝置尚無感測資料。</p>
     <dl v-else class="metrics">
@@ -50,6 +64,10 @@ const statusText = computed(
       <div class="metric">
         <dt>溫度</dt>
         <dd class="muted" title="後端與硬體尚未提供溫度欄位">—（尚未提供）</dd>
+      </div>
+      <div v-if="forecastText" class="metric wide">
+        <dt>下次澆水預估</dt>
+        <dd class="small">{{ forecastText }}</dd>
       </div>
       <div class="metric">
         <dt>量測時間</dt>
@@ -78,7 +96,7 @@ const statusText = computed(
 .tiny { font-size: 0.7rem; margin: 0; }
 .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin: 4px 0 0; }
 .metric { display: flex; flex-direction: column; gap: 2px; }
-.metric:first-child { grid-column: 1 / -1; }
+.metric:first-child, .metric.wide { grid-column: 1 / -1; }
 dt { font-size: 0.8rem; color: var(--muted); }
 dd { margin: 0; font-size: 1.15rem; font-weight: 600; display: flex; gap: 8px; align-items: baseline; }
 .bar { position: relative; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.15); overflow: visible; }

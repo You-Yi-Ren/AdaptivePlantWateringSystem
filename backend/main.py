@@ -19,6 +19,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 from backend.catalog import BY_ID, CATALOG, Species
 from backend.cultivation import Advice, AdviceInput, Cultivation, CultivationInput, advise
+from backend.device_commands import DeviceCommands
+from backend.device_config import DeviceConfigs
 from backend.simulation import Simulation
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -109,8 +111,8 @@ def create_app(db_path: str | Path | None = None, *, run_simulation: bool = True
                     pass
 
     app = FastAPI(
-        title='Adaptive Plant Watering API', version='0.3.0', lifespan=lifespan,
-        description='植物圖鑑、照護建議、模擬自動與手動澆水。尚未連接實體水泵。',
+        title='Adaptive Plant Watering API', version='0.5.0', lifespan=lifespan,
+        description='植物圖鑑、照護建議、模擬澆水，以及真實裝置的命令佇列與在線狀態。',
     )
     app.add_middleware(
         CORSMiddleware,
@@ -132,6 +134,12 @@ def create_app(db_path: str | Path | None = None, *, run_simulation: bool = True
 
     app.state.simulation = simulation
     app.include_router(simulation.router())
+    device_commands = DeviceCommands(connect)
+    app.state.device_commands = device_commands
+    app.include_router(device_commands.router())
+    device_configs = DeviceConfigs(connect, device_commands)
+    app.state.device_configs = device_configs
+    app.include_router(device_configs.router())
 
     def as_reading(row: sqlite3.Row) -> Reading:
         data = dict(row)
